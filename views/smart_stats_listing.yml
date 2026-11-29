@@ -1,0 +1,73 @@
+i18n_title: smart_stats.clienttabtitle
+js_link: module/smart_stats/js/smart_stats
+not_null_column: smart_stats.timestamp
+report_url: /show/report/smart_stats/smart_report
+table:
+  - column: machine.computer_name
+    i18n_header: listing.computername
+    formatter: clientDetail
+    tab_link: smart_stats-tab
+  - column: reportdata.serial_number
+    i18n_header: serial
+  - column: reportdata.long_username
+    i18n_header: username
+  - column: smart_stats.disk_number
+    i18n_header: smart_stats.disk_number
+    formatter: formatSmartDiskNumber
+  - column: smart_stats.overall_health
+    i18n_header: smart_stats.overall_health
+    formatter: formatSmartOverallHealth
+    filter: smartOverallHealthFilter
+  - column: smart_stats.wear_used
+    i18n_header: smart_stats.wear_used
+    formatter: formatSmartWearUsed
+    filter: smartWearUsedFilter
+  - column: smart_stats.available_spare
+    i18n_header: smart_stats.available_spare
+    formatter: formatSmartAvailableSpare
+    filter: smartAvailableSpareFilter
+  - column: smart_stats.available_spare_threshold
+    i18n_header: smart_stats.available_spare_threshold
+    hide: true
+  - column: smart_stats.temperature_celsius
+    i18n_header: smart_stats.temperature_celsius
+    formatter: formatSmartTemperature
+    filter: smartTemperatureFilter
+  - column: smart_stats.power_on_hours
+    i18n_header: smart_stats.power_on_hours
+    formatter: formatSmartPowerOnHours
+    filter: smartPowerOnAgeFilter
+  - column: smart_stats.error_count
+    i18n_header: smart_stats.error_count
+    formatter: formatSmartErrorCount
+    filter: smartErrorsFilter
+  - column: smart_stats.media_data_integrity_errors
+    i18n_header: smart_stats.media_data_integrity_errors
+    hide: true
+  - column: smart_stats.error_poh
+    i18n_header: smart_stats.error_poh
+    formatter: formatSmartErrorPoh
+    filter: smartRecentErrorsFilter
+  - column: smart_stats.reallocated_sector_ct
+    i18n_header: smart_stats.reallocated_sector_ct
+    formatter: formatSmartReallocated
+    filter: smartReallocatedFilter
+  - column: smart_stats.current_pending_sector
+    i18n_header: smart_stats.current_pending_sector
+    hide: true
+  - column: smart_stats.udma_crc_error_count
+    i18n_header: smart_stats.udma_crc_error_count
+    formatter: formatSmartUdmaCrc
+  - column: smart_stats.critical_warning
+    i18n_header: smart_stats.critical_warning
+    formatter: formatSmartCriticalWarning
+    filter: smartNvmeCriticalFilter
+  - column: smart_stats.device_model
+    i18n_header: smart_stats.device_model
+  - column: smart_stats.serial_number_hdd
+    i18n_header: smart_stats.serial_number_hdd
+  - column: smart_stats.firmware_version
+    i18n_header: smart_stats.firmware_version
+  - column: smart_stats.timestamp
+    i18n_header: smart_stats.timestamp
+    formatter: formatSmartTimestamp

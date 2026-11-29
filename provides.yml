@@ -16,3 +16,19 @@ widgets:
         view: smart_overall_health_test_widget
     ssd_service_program:
         view: ssd_service_program_widget
+    smart_available_spare:
+        view: smart_available_spare_widget
+    smart_wear_used:
+        view: smart_wear_used_widget
+    smart_reallocated:
+        view: smart_reallocated_widget
+    smart_errors:
+        view: smart_errors_widget
+    smart_recent_errors:
+        view: smart_recent_errors_widget
+    smart_nvme_critical_warning:
+        view: smart_nvme_critical_warning_widget
+    smart_temperature:
+        view: smart_temperature_widget
+    smart_power_on_age:
+        view: smart_power_on_age_widget

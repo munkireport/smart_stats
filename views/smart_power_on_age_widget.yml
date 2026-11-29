@@ -1,0 +1,30 @@
+type: button
+widget_id: smart-power-on-age-widget
+api_url: /module/smart_stats/get_power_on_age_stats
+i18n_title: smart_stats.widget.power_on_age.title
+i18n_tooltip: smart_stats.widget.power_on_age.tooltip
+icon: fa-clock-o
+listing_link: /show/listing/smart_stats/smart_stats
+i18n_empty_result: no_data
+buttons:
+  - label: over_5y
+    i18n_label: smart_stats.widget.power_on_age.over_5y
+    class: btn-danger
+    search_component: age_over_5y
+  - label: y3_to_5
+    i18n_label: smart_stats.widget.power_on_age.y3_to_5
+    class: btn-warning
+    search_component: age_3_to_5y
+  - label: y1_to_3
+    i18n_label: smart_stats.widget.power_on_age.y1_to_3
+    class: btn-info
+    search_component: age_1_to_3y
+  - label: under_1y
+    i18n_label: smart_stats.widget.power_on_age.under_1y
+    class: btn-success
+    search_component: age_under_1y
+  - label: unknown
+    i18n_label: smart_stats.widget.power_on_age.unknown
+    class: btn-default
+    search_component: age_unknown
+    hide_when_zero: true

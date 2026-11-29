@@ -1,0 +1,21 @@
+type: button
+widget_id: smart-available-spare-widget
+api_url: /module/smart_stats/get_available_spare_stats
+i18n_title: smart_stats.widget.available_spare.title
+i18n_tooltip: smart_stats.widget.available_spare.tooltip
+icon: fa-battery-half
+listing_link: /show/listing/smart_stats/smart_stats
+i18n_empty_result: no_data
+buttons:
+  - label: critical
+    i18n_label: smart_stats.widget.available_spare.critical
+    class: btn-danger
+    search_component: spare_critical
+  - label: warning
+    i18n_label: smart_stats.widget.available_spare.warning
+    class: btn-warning
+    search_component: spare_warning
+  - label: ok
+    i18n_label: smart_stats.widget.available_spare.ok
+    class: btn-success
+    search_component: spare_ok

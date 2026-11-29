@@ -8,12 +8,42 @@ import sys
 import string
 import re
 
+def remove_all(substr, str):
+    return str.replace(substr, "")
+
+def raw_field(item, idx=9):
+    """Return smartctl attribute column idx, or None if the line is too short."""
+    parts = item.split()
+    if len(parts) <= idx:
+        return None
+    return parts[idx]
+
+def attr_digits(item, idx=9):
+    raw = raw_field(item, idx)
+    if raw is None:
+        return None
+    digits = re.sub(r'[^0-9]', '', raw)
+    return digits if digits else None
+
+def power_on_hours_from_raw(raw):
+    """Parse Power_On_Hours RAW; keep hours before 'h' / '+' (Seagate h+m+s)."""
+    if raw is None:
+        return None
+    text = str(raw)
+    lower = text.lower()
+    if 'h' in lower:
+        text = text[:lower.index('h')]
+    elif '+' in text:
+        text = text.split('+', 1)[0]
+    digits = re.sub(r'[^0-9]', '', text)
+    return digits if digits else None
+
 def get_disks(smartctl):
-    
-    disks = ""
-    serials = ""
-    
-    cmd = ['diskutil','list']
+
+    disks = []
+    serials = set()
+
+    cmd = ['diskutil', 'list']
     proc = subprocess.Popen(cmd, shell=False, bufsize=-1,
                             stdin=subprocess.PIPE,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -21,27 +51,25 @@ def get_disks(smartctl):
 
     for item in output.decode().split("\n"):
         if "/dev/disk" in item and "virtual" not in item and "disk image" not in item:
-            
-            item = re.sub('[^0-9]','', item.strip())
-            
-            cmd = [smartctl,'-i','/dev/disk'+item]
+
+            item = re.sub('[^0-9]', '', item.strip())
+
+            cmd = [smartctl, '-i', '/dev/disk' + item]
             proc = subprocess.Popen(cmd, shell=False, bufsize=-1,
                                     stdin=subprocess.PIPE,
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             (info_output, unused_error) = proc.communicate()
-            
+
             # Check if disk supports SMART
             if "Operation not supported by device" not in info_output.decode():
-                # Duplicate serial number check
                 for serial_item in info_output.decode().split("\n"):
                     if 'Serial Number' in serial_item:
                         disk_serial = remove_all("Serial Number:", serial_item).strip()
-                        # If serial isn't in serials string, add it and add the disk number
-                        if disk_serial not in serials:
-                            serials = disk_serial+serials
-                            disks = re.sub('[^0-9]','', item.strip())+'\n'+disks
+                        if disk_serial and disk_serial not in serials:
+                            serials.add(disk_serial)
+                            disks.append(item)
 
-    return disks[:-1]
+    return '\n'.join(disks)
             
 def get_smart_stats(smartctl):
 
@@ -67,12 +95,13 @@ def get_smart_stats(smartctl):
                 disk['CriticalWarning'] = remove_all("Critical Warning:", item).strip()
             elif "Temperature:" in item:
                 disk['Temperature_Celsius'] = re.sub('[^0-9]','', item.strip())
-            elif "Available Spare:" in item:
-                disk['AvailableSpare'] = re.sub('[^0-9]','', item.strip())
+            # Threshold must be matched before Available Spare (substring overlap)
             elif "Available Spare Threshold:" in item:
                 disk['AvailableSpareThreshold'] = re.sub('[^0-9]','', item.strip())
+            elif "Available Spare:" in item:
+                disk['AvailableSpare'] = re.sub('[^0-9]','', item.strip())
             elif "Percentage Used:" in item:
-                disk['Percentage_Used'] = re.sub('[^0-9]','', item.strip())   
+                disk['Percentage_Used'] = re.sub('[^0-9]','', item.strip())
             elif "Data Units Read:" in item:
                 disk['DataUnitsRead'] = remove_all("Data Units Read:", item).strip()
             elif "Data Units Written:" in item:
@@ -142,224 +171,259 @@ def get_smart_stats(smartctl):
             elif "ATA Error Count: " in item:
                 disk['error_count'] = re.sub('[^0-9]','', item.strip())   
             elif "occurred at disk power-on lifetime top: " in item:
-                disk['ErrorPoH'] = re.sub('[^0-9]','', item.split()[8])
-                print(re.sub('[^0-9]','', item.split()[8]))
+                poh = attr_digits(item, 8)
+                if poh is not None:
+                    disk['ErrorPoH'] = poh
             elif "Raw_Read_Error_Rate" in item:
-                disk['Raw_Read_Error_Rate'] = re.sub('[^0-9]','', item.split()[9])
+                val = attr_digits(item)
+                if val is not None:
+                    disk['Raw_Read_Error_Rate'] = val
             elif "Throughput_Performance" in item:
-                disk['Throughput_Performance'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Throughput_Performance'] = attr_digits(item)
             elif "Spin_Up_Time" in item:
-                disk['Spin_Up_Time'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Spin_Up_Time'] = attr_digits(item)
             elif "Start_Stop_Count" in item:
-                disk['Start_Stop_Count'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Start_Stop_Count'] = attr_digits(item)
             elif "Reallocated_Sector_Ct" in item:
-                disk['Reallocated_Sector_Ct'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Reallocated_Sector_Ct'] = attr_digits(item)
             elif "Seek_Error_Rate" in item:
-                disk['Seek_Error_Rate'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Seek_Error_Rate'] = attr_digits(item)
             elif "Seek_Time_Performance" in item:
-                disk['Seek_Time_Performance'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Seek_Time_Performance'] = attr_digits(item)
             elif "Power_On_Hours" in item and "Power_On_Hours_and_Msec" not in item:
-                disk['Power_On_Hours'] = re.sub('[^0-9]','', item.split()[9])
+                poh = power_on_hours_from_raw(raw_field(item))
+                if poh is not None:
+                    disk['Power_On_Hours'] = poh
             elif "Spin_Retry_Count" in item:
-                disk['Spin_Retry_Count'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Spin_Retry_Count'] = attr_digits(item)
             elif "Power_Cycle_Count" in item:
-                disk['Power_Cycle_Count'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Power_Cycle_Count'] = attr_digits(item)
             elif "Power-Off_Retract_Count" in item:
-                disk['PowerOff_Retract_Count'] = re.sub('[^0-9]','', item.split()[9])
+                disk['PowerOff_Retract_Count'] = attr_digits(item)
             elif "Load_Cycle_Count" in item:
-                disk['Load_Cycle_Count'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Load_Cycle_Count'] = attr_digits(item)
             elif "Temperature_Celsius" in item:
-                disk['Temperature_Celsius'] = item.split()[9].strip()
+                val = attr_digits(item)
+                if val is not None:
+                    disk['Temperature_Celsius'] = val
             elif "Reallocated_Event_Count" in item:
-                disk['Reallocated_Event_Count'] = re.sub('[^0-9]','', item.split()[9])
-            elif "Current_Pending_Sector" in item:
-                disk['Current_Pending_Sector'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Reallocated_Event_Count'] = attr_digits(item)
+            elif "Current_Pending_Sector" in item or "Current_Pending_ECC_Cnt" in item:
+                # Micron/Crucial name pending sectors Current_Pending_ECC_Cnt
+                val = attr_digits(item)
+                if val is not None:
+                    disk['Current_Pending_Sector'] = val
             elif "Offline_Uncorrectable" in item:
-                disk['Offline_Uncorrectable'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Offline_Uncorrectable'] = attr_digits(item)
             elif "UDMA_CRC_Error_Count" in item:
-                disk['UDMA_Error_Count'] = re.sub('[^0-9]','', item.split()[9])
+                disk['UDMA_Error_Count'] = attr_digits(item)
             elif "Disk_Shift" in item:
-                disk['Disk_Shift'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Disk_Shift'] = attr_digits(item)
             elif "Loaded_Hours" in item:
-                disk['Loaded_Hours'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Loaded_Hours'] = attr_digits(item)
             elif "Load_Retry_Count" in item:
-                disk['Load_Retry_Count'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Load_Retry_Count'] = attr_digits(item)
             elif "Load_Friction" in item:
-                disk['Load_Friction'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Load_Friction'] = attr_digits(item)
             elif "Load-in_Time" in item:
-                disk['Loadin_Time'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Loadin_Time'] = attr_digits(item)
             elif "Head_Flying_Hours" in item:
-                disk['Head_Flying_Hours'] = re.sub('[^0-9]','', item.split()[9].split("+")[0]).strip()
+                raw = raw_field(item)
+                if raw is not None:
+                    disk['Head_Flying_Hours'] = re.sub(r'[^0-9]', '', raw.split('+')[0]).strip() or None
             elif "Read_Channel_Margin" in item:
-                disk['Read_Channel_Margin'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Read_Channel_Margin'] = attr_digits(item)
             elif "Calibration_Retry_Count" in item:
-                disk['Calibration_Retry_Count'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Calibration_Retry_Count'] = attr_digits(item)
             elif "Read_Soft_Error_Rate" in item:
-                disk['Read_Soft_Error_Rate'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Read_Soft_Error_Rate'] = attr_digits(item)
             elif "Program_Fail_Count_Chip" in item:
-                disk['Program_Fail_Count_Chip'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Program_Fail_Count_Chip'] = attr_digits(item)
             elif "Erase_Fail_Count_Chip" in item:
-                disk['Erase_Fail_Count_Chip'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Erase_Fail_Count_Chip'] = attr_digits(item)
             elif "Wear_Leveling_Count" in item:
-                disk['Wear_Leveling_Count'] = re.sub('[^0-9]','', item.split()[9])
+                # Prefer SMART VALUE (often 0–100 used/remaining), not vendor RAW
+                val = attr_digits(item, 3)
+                if val is not None:
+                    disk['Wear_Leveling_Count'] = val
             elif "Used_Rsvd_Blk_Cnt_Chip" in item:
-                disk['Used_Rsvd_Blk_Cnt_Chip'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Used_Rsvd_Blk_Cnt_Chip'] = attr_digits(item)
             elif "Used_Rsvd_Blk_Cnt_Tot" in item:
-                disk['Used_Rsvd_Blk_Cnt_Tot'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Used_Rsvd_Blk_Cnt_Tot'] = attr_digits(item)
             elif "Unused_Rsvd_Blk_Cnt_Tot" in item:
-                disk['Unused_Rsvd_Blk_Cnt_Tot'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Unused_Rsvd_Blk_Cnt_Tot'] = attr_digits(item)
             elif "Program_Fail_Cnt_Total" in item:
-                disk['Program_Fail_Cnt_Total'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Program_Fail_Cnt_Total'] = attr_digits(item)
             elif "Erase_Fail_Count_Total" in item:
-                disk['Erase_Fail_Count_Total'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Erase_Fail_Count_Total'] = attr_digits(item)
             elif "Runtime_Bad_Block" in item:
-                disk['Runtime_Bad_Block'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Runtime_Bad_Block'] = attr_digits(item)
             elif "End-to-End_Error" in item:
-                disk['EndtoEnd_Error'] = re.sub('[^0-9]','', item.split()[9])
+                disk['EndtoEnd_Error'] = attr_digits(item)
             elif "Reported_Uncorrect" in item:
-                disk['Reported_Uncorrect'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Reported_Uncorrect'] = attr_digits(item)
             elif "Command_Timeout" in item:
-                disk['Command_Timeout'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Command_Timeout'] = attr_digits(item)
             elif "High_Fly_Writes" in item:
-                disk['High_Fly_Writes'] = re.sub('[^0-9]','', item.split()[9])
+                disk['High_Fly_Writes'] = attr_digits(item)
             elif "Airflow_Temperature_Cel" in item:
-                disk['Airflow_Temperature_Cel'] = item.split()[9].strip()
+                val = attr_digits(item)
+                if val is not None:
+                    disk['Airflow_Temperature_Cel'] = val
             elif "G-Sense_Error_Rate" in item:
-                disk['GSense_Error_Rate'] = re.sub('[^0-9]','', item.split()[9])
+                disk['GSense_Error_Rate'] = attr_digits(item)
             elif "Soft_ECC_Correction" in item:
-                disk['Soft_ECC_Correction'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Soft_ECC_Correction'] = attr_digits(item)
             elif "Hardware_ECC_Recovered" in item:
-                disk['Hardware_ECC_Recovered'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Hardware_ECC_Recovered'] = attr_digits(item)
             elif "Multi_Zone_Error_Rate" in item:
-                disk['Multi_Zone_Error_Rate'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Multi_Zone_Error_Rate'] = attr_digits(item)
             elif "Soft_Read_Error_Rate" in item:
-                disk['Soft_Read_Error_Rate'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Soft_Read_Error_Rate'] = attr_digits(item)
             elif "Data_Address_Mark_Errs" in item:
-                disk['Data_Address_Mark_Errs'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Data_Address_Mark_Errs'] = attr_digits(item)
             elif "Run_Out_Cancel" in item:
-                disk['Run_Out_Cancel'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Run_Out_Cancel'] = attr_digits(item)
             elif "Thermal_Asperity_Rate" in item:
-                disk['Thermal_Asperity_Rate'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Thermal_Asperity_Rate'] = attr_digits(item)
             elif "Flying_Height" in item:
-                disk['Flying_Height'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Flying_Height'] = attr_digits(item)
             elif "Spin_High_Current" in item:
-                disk['Spin_High_Current'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Spin_High_Current'] = attr_digits(item)
             elif "Spin_Buzz" in item:
-                disk['Spin_Buzz'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Spin_Buzz'] = attr_digits(item)
             elif "Offline_Seek_Performnce" in item:
-                disk['Offline_Seek_Performnce'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Offline_Seek_Performnce'] = attr_digits(item)
             elif "Power_On_Hours_and_Msec" in item:
-                disk['Power_On_Hours_and_Msec'] = item.split()[9].strip()
-                disk['Power_On_Hours'] = re.sub('[^0-9]','', item.split()[9].split("+")[0]).strip()
+                raw = raw_field(item)
+                if raw is not None:
+                    disk['Power_On_Hours_and_Msec'] = raw.strip()
+                    poh = power_on_hours_from_raw(raw)
+                    if poh is not None:
+                        disk['Power_On_Hours'] = poh
             elif "Torq-amp_Count" in item:
-                disk['Torqamp_Count'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Torqamp_Count'] = attr_digits(item)
             elif "Head_Amplitude" in item:
-                disk['Head_Amplitude'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Head_Amplitude'] = attr_digits(item)
             elif "Available_Reservd_Space" in item:
-                disk['Available_Reservd_Space'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Available_Reservd_Space'] = attr_digits(item)
             elif "Media_Wearout_Indicator" in item:
-                disk['Media_Wearout_Indicator'] = re.sub('[^0-9]','', item.split()[9])
+                # Prefer SMART VALUE (life remaining 100→0), not vendor RAW
+                val = attr_digits(item, 3)
+                if val is not None:
+                    disk['Media_Wearout_Indicator'] = val
             elif "Total_LBAs_Written" in item:
-                disk['Total_LBAs_Written'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Total_LBAs_Written'] = attr_digits(item)
             elif "Total_LBAs_Read" in item:
-                disk['Total_LBAs_Read'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Total_LBAs_Read'] = attr_digits(item)
             elif "Read_Error_Retry_Rate" in item:
-                disk['Read_Error_Retry_Rate'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Read_Error_Retry_Rate'] = attr_digits(item)
             elif "Host_Reads_MiB" in item:
-                disk['Host_Reads_MiB'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Host_Reads_MiB'] = attr_digits(item)
             elif "Host_Writes_MiB" in item:
-                disk['Host_Writes_MiB'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Host_Writes_MiB'] = attr_digits(item)
             elif "Grown_Failing_Block_Ct" in item:
-                disk['Grown_Failing_Block_Ct'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Grown_Failing_Block_Ct'] = attr_digits(item)
             elif "Unexpect_Power_Loss_Ct" in item:
-                disk['Unexpect_Power_Loss_Ct'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Unexpect_Power_Loss_Ct'] = attr_digits(item)
             elif "Non4k_Aligned_Access" in item:
-                disk['Non4k_Aligned_Access'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Non4k_Aligned_Access'] = attr_digits(item)
             elif "SATA_Iface_Downshift" in item:
-                disk['SATA_Iface_Downshift'] = re.sub('[^0-9]','', item.split()[9])
+                disk['SATA_Iface_Downshift'] = attr_digits(item)
             elif "Factory_Bad_Block_Ct" in item:
-                disk['Factory_Bad_Block_Ct'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Factory_Bad_Block_Ct'] = attr_digits(item)
+            elif "Percent_Lifetime_Remain" in item:
+                # Crucial/Micron: VALUE = remaining (100→0), RAW = used (0→100)
+                rem = attr_digits(item, 3)
+                if rem is not None:
+                    disk['Percent_Lifetime_Remain'] = rem
+                used = attr_digits(item, 9)
+                if used is not None:
+                    disk['Percent_Lifetime_Used'] = used
             elif "Percent_Lifetime_Used" in item:
-                disk['Percent_Lifetime_Used'] = re.sub('[^0-9]','', item.split()[9])
+                # ATA VALUE for this name is often remaining (100→0); RAW is used (0→100)
+                raw = attr_digits(item)
+                if raw is not None:
+                    disk['Percent_Lifetime_Used'] = raw
             elif "Write_Error_Rate" in item:
-                disk['Write_Error_Rate'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Write_Error_Rate'] = attr_digits(item)
             elif "Reallocate_NAND_Blk_Cnt" in item:
-                disk['Reallocate_NAND_Blk_Cnt'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Reallocate_NAND_Blk_Cnt'] = attr_digits(item)
             elif "Ave_Block-Erase_Count" in item:
-                disk['Ave_BlockErase_Count'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Ave_BlockErase_Count'] = attr_digits(item)
             elif "Perc_Rated_Life_Used" in item:
-                disk['Perc_Rated_Life_Used'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Perc_Rated_Life_Used'] = attr_digits(item)
             elif "Bckgnd_Program_Page_Cnt" in item:
-                disk['Bckgnd_Program_Page_Cnt'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Bckgnd_Program_Page_Cnt'] = attr_digits(item)
             elif "Total_Host_Sector_Write" in item:
-                disk['Total_Host_Sector_Write'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Total_Host_Sector_Write'] = attr_digits(item)
             elif "Unused_Reserve_NAND_Blk" in item:
-                disk['Unused_Reserve_NAND_Blk'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Unused_Reserve_NAND_Blk'] = attr_digits(item)
             elif "SATA_Interfac_Downshift" in item:
-                disk['SATA_Interfac_Downshift'] = re.sub('[^0-9]','', item.split()[9])
+                disk['SATA_Interfac_Downshift'] = attr_digits(item)
             elif "SSD_Life_Left" in item:
-                disk['SSD_Life_Left'] = re.sub('[^0-9]','', item.split()[9])
+                # Prefer SMART VALUE (life remaining 100→0), not vendor RAW
+                val = attr_digits(item, 3)
+                if val is not None:
+                    disk['SSD_Life_Left'] = val
             elif "Life_Curve_Status" in item:
-                disk['Life_Curve_Status'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Life_Curve_Status'] = attr_digits(item)
             elif "SuperCap_Health" in item:
-                disk['SuperCap_Health'] = re.sub('[^0-9]','', item.split()[9])
+                disk['SuperCap_Health'] = attr_digits(item)
             elif "Lifetime_Writes_GiB" in item:
-                disk['Lifetime_Writes_GiB'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Lifetime_Writes_GiB'] = attr_digits(item)
             elif "Lifetime_Reads_GiB" in item:
-                disk['Lifetime_Reads_GiB'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Lifetime_Reads_GiB'] = attr_digits(item)
             elif "Uncorrectable_Error_Cnt" in item:
-                disk['Uncorrectable_Error_Cnt'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Uncorrectable_Error_Cnt'] = attr_digits(item)
             elif "ECC_Error_Rate" in item:
-                disk['ECC_Error_Rate'] = re.sub('[^0-9]','', item.split()[9])
+                disk['ECC_Error_Rate'] = attr_digits(item)
             elif "CRC_Error_Count" in item and "UDMA_CRC_Error_Count" not in item:
-                disk['CRC_Error_Count'] = re.sub('[^0-9]','', item.split()[9])
+                disk['CRC_Error_Count'] = attr_digits(item)
             elif "Supercap_Status" in item:
-                disk['Supercap_Status'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Supercap_Status'] = attr_digits(item)
             elif "Exception_Mode_Status" in item:
-                disk['Exception_Mode_Status'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Exception_Mode_Status'] = attr_digits(item)
             elif "POR_Recovery_Count" in item:
-                disk['POR_Recovery_Count'] = re.sub('[^0-9]','', item.split()[9])
+                disk['POR_Recovery_Count'] = attr_digits(item)
             elif "Total_Reads_GiB" in item:
-                disk['Total_Reads_GiB'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Total_Reads_GiB'] = attr_digits(item)
             elif "Total_Writes_GiB" in item:
-                disk['Total_Writes_GiB'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Total_Writes_GiB'] = attr_digits(item)
             elif "Thermal_Throttle" in item:
-                disk['Thermal_Throttle'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Thermal_Throttle'] = attr_digits(item)
             elif "Host_Program_Page_Count" in item:
-                disk['Host_Program_Page_Count'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Host_Program_Page_Count'] = attr_digits(item)
             elif "Perc_Write-Erase_Count" in item:
-                disk['Perc_WriteErase_Count'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Perc_WriteErase_Count'] = attr_digits(item)
             elif "Perc_Avail_Resrvd_Space" in item:
-                disk['Perc_Avail_Resrvd_Space'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Perc_Avail_Resrvd_Space'] = attr_digits(item)
             elif "Perc_Write-Erase_Ct_BC" in item:
-                disk['Perc_WriteErase_Ct_BC'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Perc_WriteErase_Ct_BC'] = attr_digits(item)
             elif "Success_RAIN_Recov_Cnt" in item:
-                disk['Success_RAIN_Recov_Cnt'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Success_RAIN_Recov_Cnt'] = attr_digits(item)
             elif "SATA_PHY_Error" in item:
-                disk['SATA_PHY_Error'] = re.sub('[^0-9]','', item.split()[9])
+                disk['SATA_PHY_Error'] = attr_digits(item)
             elif "Avg_Write-Erase_Count" in item:
-                disk['Avg_WriteErase_Count'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Avg_WriteErase_Count'] = attr_digits(item)
             elif "Free_Fall_Sensor" in item:
-                disk['Free_Fall_Sensor'] = re.sub('[^0-9]','', item.split()[9])
+                disk['Free_Fall_Sensor'] = attr_digits(item)
 
-        smartinfo.append(disk)
-        
+        if disk:
+            smartinfo.append(disk)
+
     return smartinfo
 
 
-def remove_all(substr, str):
-    return str.replace(substr, "")
-
-    
 def main():
-    
+
     """Main"""
     # Remove old smart_stats.sh script, if it exists
     if os.path.isfile(os.path.dirname(os.path.realpath(__file__))+'/smart_stats.sh'):
         os.remove(os.path.dirname(os.path.realpath(__file__))+'/smart_stats.sh')
 
     global smartctl
-        
+
     # Locate smartctl binary
     if (os.path.isfile('/usr/local/sbin/smartctl')):
         smartctl = '/usr/local/sbin/smartctl'
@@ -371,23 +435,16 @@ def main():
         print('Could not find smartctl. Is Smartmontools installed?')
         exit(0)
 
-    # Get results
-
     info = get_smart_stats(smartctl)
     cachedir = '%s/cache' % os.path.dirname(os.path.realpath(__file__))
-    
-    if (all(info)):
-        # Write smart results to cache file
-        output_plist = os.path.join(cachedir, 'smart_stats.plist')
-        try:
-            plistlib.writePlist(info, output_plist)
-        except:
-            with open(output_plist, 'wb') as fp:
-                plistlib.dump(info, fp, fmt=plistlib.FMT_XML)
-    else:
-        # Delete cache file if there are no supported drives
-        if (os.path.isfile(cachedir+'/smart_stats.plist')):
-            os.remove(cachedir+'/smart_stats.plist')
+    output_plist = os.path.join(cachedir, 'smart_stats.plist')
+
+    # Keep drives that parsed; do not wipe the cache because one disk failed
+    if info:
+        with open(output_plist, 'wb') as fp:
+            plistlib.dump(info, fp, fmt=plistlib.FMT_XML)
+    elif os.path.isfile(output_plist):
+        os.remove(output_plist)
 
 if __name__ == "__main__":
     main()

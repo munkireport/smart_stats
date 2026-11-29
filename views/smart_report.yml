@@ -1,3 +1,14 @@
 row1:
   smart_overall_health_test:
-  ssd_service_program:
+  smart_wear_used:
+  smart_available_spare:
+row2:
+  disk_type:
+  smart_reallocated:
+  smart_errors:
+row3:
+  smart_recent_errors:
+  smart_nvme_critical_warning:
+  smart_temperature:
+row4:
+  smart_power_on_age:

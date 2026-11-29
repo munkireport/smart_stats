@@ -30,6 +30,7 @@
     "error_count": "SMART Errors Count",
     "error_info_log_entries": "Error Information Log Entries",
     "error_poh": "Last SMART Error at Power On Hours",
+    "since_last_error": "since last error",
     "exception_mode_status": "Exception Mode Status",
     "failed": "Failed",
     "factory_bad_block_ct": "Factory Bad Block Count",
@@ -74,7 +75,9 @@
     "optional_admin_commands": "Optional Admin Commands",
     "optional_nvm_commands": "Options NVM Commands",
     "overall_health": "Overall Health",
+    "overall_health_tooltip": "Vendor SMART self-assessment. Failed means replace or investigate soon.",
     "passed": "Passed",
+    "historical": "Historical",
     "pci_vender_subsystem_id": "PCI Vendor/Subsystem ID",
     "perc_avail_resrvd_space": "Percent Available Reserved Space",
     "perc_rated_life_used": "Percent Rated Life Used",
@@ -153,5 +156,74 @@
     "used_rsvd_blk_cnt_tot": "Used Reserved Block Count Total",
     "user_capacity": "Raw Capacity",
     "wear_leveling_count": "Wear Leveling Count",
-    "write_error_rate": "Write Error Rate"
+    "wear_used": "Wear Used %",
+    "write_error_rate": "Write Error Rate",
+    "widget": {
+        "overall_health": {
+            "title": "SMART Overall Health"
+        },
+        "wear_used": {
+            "title": "SSD Wear Used",
+            "tooltip": "Rated life used from SMART. ≥90% critical, 50–89% watch, 20–49% note, under 20% OK.",
+            "high": "≥ 90%",
+            "warning": "50–89%",
+            "info": "20–49%",
+            "ok": "< 20%",
+            "unknown": "Unknown"
+        },
+        "available_spare": {
+            "title": "NVMe Available Spare",
+            "tooltip": "Remaining spare NAND. Critical below the drive threshold; watch anything under 100%.",
+            "critical": "Below threshold",
+            "warning": "< 100%",
+            "ok": "100%",
+            "unknown": "Unknown"
+        },
+        "reallocated": {
+            "title": "Reallocated / Pending",
+            "tooltip": "Growing counts often mean a failing HDD or SATA SSD. NVMe usually reports neither.",
+            "issues": "Issues",
+            "clean": "Clean",
+            "unknown": "Unknown"
+        },
+        "errors": {
+            "title": "SMART Errors",
+            "tooltip": "Uses the ATA error log and NVMe media integrity count — not Error Information Log Entries.",
+            "errors": "Has errors",
+            "none": "No errors",
+            "unknown": "Unknown"
+        },
+        "recent_errors": {
+            "title": "Recent SMART Errors",
+            "tooltip": "Compares last-error power-on hours to current age. Recent means within ~30 days of drive use.",
+            "recent": "≤ 30 days",
+            "older": "> 30 days",
+            "none": "No last error",
+            "unknown": "Unknown"
+        },
+        "nvme_critical": {
+            "title": "NVMe Critical Warning",
+            "tooltip": "Any non-zero value needs attention. Blank means this drive reported no warning.",
+            "warning": "Warning",
+            "ok": "OK",
+            "unknown": "N/A"
+        },
+        "temperature": {
+            "title": "Drive Temperature",
+            "tooltip": "Sustained heat shortens lifespan; prefer staying under 50°C when possible.",
+            "hot": "≥ 60°C",
+            "warm": "50–59°C",
+            "ok": "< 50°C",
+            "unknown": "Unknown"
+        },
+        "power_on_age": {
+            "title": "Power-On Age",
+            "tooltip": "Approximate service life from power-on hours. Absurd RAW values are ignored.",
+            "over_5y": "> 5 years",
+            "y3_to_5": "3–5 years",
+            "y1_to_3": "1–3 years",
+            "under_1y": "< 1 year",
+            "unknown": "Unknown"
+        }
+    }
 }

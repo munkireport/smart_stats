@@ -1,0 +1,30 @@
+type: button
+widget_id: smart-wear-used-widget
+api_url: /module/smart_stats/get_wear_used_stats
+i18n_title: smart_stats.widget.wear_used.title
+i18n_tooltip: smart_stats.widget.wear_used.tooltip
+icon: fa-hourglass-half
+listing_link: /show/listing/smart_stats/smart_stats
+i18n_empty_result: no_data
+buttons:
+  - label: high
+    i18n_label: smart_stats.widget.wear_used.high
+    class: btn-danger
+    search_component: wear_high
+  - label: warning
+    i18n_label: smart_stats.widget.wear_used.warning
+    class: btn-warning
+    search_component: wear_warning
+  - label: info
+    i18n_label: smart_stats.widget.wear_used.info
+    class: btn-info
+    search_component: wear_info
+  - label: ok
+    i18n_label: smart_stats.widget.wear_used.ok
+    class: btn-success
+    search_component: wear_ok
+  - label: unknown
+    i18n_label: smart_stats.widget.wear_used.unknown
+    class: btn-default
+    search_component: wear_unknown
+    hide_when_zero: true
