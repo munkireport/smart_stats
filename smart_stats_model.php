@@ -104,7 +104,8 @@ class Smart_stats_model extends \Model {
         $this->rs['perc_rated_life_used'] = 0;
         $this->rs['reallocate_nand_blk_cnt'] = 0;
         $this->rs['ave_blockerase_count'] = 0;
-        $this->rs['Unused_Reserve_NAND_Blk'] = 0;
+        $this->rs['unused_reserve_nand_blk'] = 0;
+        $this->rs['wear_used'] = null;
         $this->rs['sata_interfac_downshift'] = 0;
         $this->rs['ssd_life_left'] = 0;
         $this->rs['life_curve_status'] = 0;
@@ -205,6 +206,7 @@ class Smart_stats_model extends \Model {
             'Hardware_ECC_Recovered' => 'hardware_ecc_recovered',
             'Reallocated_Event_Count' => 'reallocated_event_count',
             'Current_Pending_Sector' => 'current_pending_sector',
+            'Current_Pending_ECC_Cnt' => 'current_pending_sector', // Micron/Crucial alias
             'Offline_Uncorrectable' => 'offline_uncorrectable',
             'UDMA_Error_Count' => 'udma_crc_error_count',
             'Multi_Zone_Error_Rate' => 'multi_zone_error_rate',
@@ -238,6 +240,8 @@ class Smart_stats_model extends \Model {
             'SATA_Iface_Downshift' => 'sata_iface_downshift',
             'Factory_Bad_Block_Ct' => 'factory_bad_block_ct',
             'Percent_Lifetime_Used' => 'percent_lifetime_used',
+            // Crucial/Micron attr 202 VALUE = remaining life (same sense as SSD_Life_Left)
+            'Percent_Lifetime_Remain' => 'ssd_life_left',
             'Write_Error_Rate' => 'write_error_rate',
             'Success_RAIN_Recov_Cnt' => 'success_rain_recov_cnt',
             'Total_Host_Sector_Write' => 'total_host_sector_write',
@@ -289,6 +293,7 @@ class Smart_stats_model extends \Model {
             'AvailableSpare' => 'available_spare',
             'AvailableSpareThreshold' => 'available_spare_threshold',
             'PercentageUsed' => 'percentage_used',
+            'Percentage_Used' => 'percentage_used', // client script key for NVMe "Percentage Used:"
             'DataUnitsRead' => 'data_units_read',
             'DataUnitsWritten' => 'data_units_written',
             'HostReadCommands' => 'host_read_commands',
@@ -305,10 +310,11 @@ class Smart_stats_model extends \Model {
             'OptionalAdminCommands0x0006' => 'optional_admin_commands',
             'OptionalNVMCommands0x001f' => 'optional_nvm_commands',
             'ModelNumber' => 'model_number',
-            'Temperature' => 'temperature_nvme',
-            'PowerCycles' => 'power_cycle_count_nvme',
-            'PowerOnHours' => 'power_on_hours_nvme',
-            'MaximumDataTransferSize' => 'max_data_transfer_size', // End of NVMe translations  
+            // NVMe-only columns were dropped; map into the shared fields
+            'Temperature' => 'temperature_celsius',
+            'PowerCycles' => 'power_cycle_count',
+            'PowerOnHours' => 'power_on_hours',
+            'MaximumDataTransferSize' => 'max_data_transfer_size', // End of NVMe translations
             'Overall_Health' => 'overall_health');
 
         // If we didn't specify in the config that we like history then
@@ -328,56 +334,176 @@ class Smart_stats_model extends \Model {
         // Get index ID
         $disk_id = (count($plist) -1 );
 
+        // One server timestamp for the whole check-in (avoids multi-disk 1s skew)
+        $now = time();
+
         // Parse data for each disk
         while ($disk_id > -1) {
 
+            // Reset translated fields once; only set when a plist key is present.
+            // Duplicate aliases (e.g. Temperature vs Temperature_Celsius) must not
+            // wipe a value already set by another key that maps to the same field.
+            foreach ($translate as $field) {
+                $this->$field = null;
+            }
+
             // Traverse the xml with translations
             foreach ($translate as $search => $field) {
-                // If key is empty
-                if ( ! isset($plist[$disk_id][$search])) {
-                    $this->$field = null;
-                // If key has blank value, null it in the db
-                } else if ( $plist[$disk_id][$search] == "") {
-                    $this->$field = null;
+                if ( ! isset($plist[$disk_id][$search]) || $plist[$disk_id][$search] === "") {
+                    continue;
+                }
 
-                // Key is set
-                } else {
-                    if ($search == "Head_Flying_Hours" && stripos($plist[$disk_id][$search], 'h') !== false) {
+                if ($search == "Head_Flying_Hours" && stripos($plist[$disk_id][$search], 'h') !== false) {
 
-                        $headhours = explode("h+",$plist[$disk_id][$search]);
-                        $this->$field = $headhours[0];
+                    $headhours = explode("h+",$plist[$disk_id][$search]);
+                    $this->$field = $headhours[0];
 
-                    // If key is a string save it to the object
-                    } else if ( in_array($field, $strings)) {  
-                        $this->$field = $plist[$disk_id][$search];
-
-                    // If key is not a string save it to the object
-                    } else {  
-                        $this->$field = intval(preg_replace("/[^0-9]/", "", $plist[$disk_id][$search]));
+                // If key is a string save it to the object
+                } else if ( in_array($field, $strings)) {
+                    $val = $plist[$disk_id][$search];
+                    if (is_string($val) && strlen($val) > 255) {
+                        $val = substr($val, 0, 255);
                     }
+                    $this->$field = $val;
+
+                // If key is not a string save it to the object
+                } else {
+                    $digits = preg_replace("/[^0-9]/", "", (string) $plist[$disk_id][$search]);
+                    // Blank/junk RAW → null (not 0), so widgets can tell "unknown" from zero
+                    $this->$field = ($digits === '') ? null : intval($digits);
                 }
             }
-                            
-            // If we are to not keep historical data, do a selective delete
+
+            $this->normalizeIncomingDisk();
+
+            // Replace prior row for this Mac + drive serial (NULL-safe)
             if (conf('keep_smart_stats_historical')) {
-                // Selectively delete display by matching HDD serial number
-                $this->deleteWhere('serial_number=? AND serial_number_hdd=?', array($this->serial_number, $this->serial_number_hdd));
+                if ($this->serial_number_hdd === null || $this->serial_number_hdd === '') {
+                    $this->deleteWhere(
+                        'serial_number=? AND (serial_number_hdd IS NULL OR serial_number_hdd=?)',
+                        array($this->serial_number, '')
+                    );
+                } else {
+                    $this->deleteWhere(
+                        'serial_number=? AND serial_number_hdd=?',
+                        array($this->serial_number, $this->serial_number_hdd)
+                    );
+                }
             }
-            
-            // Timestamp added by the server
-            $this->timestamp = time();
-          
+
+            $this->timestamp = $now;
+
             // Add model_number into blank device_model
-            if ($this->device_model == null){
-              $this->device_model = $this->model_number;
+            if ($this->device_model == null) {
+                $this->device_model = $this->model_number;
             }
-          
+
             $this->id = '';
-            $this->create(); 
+            $this->create();
             $disk_id--;
         }
+    }
 
-        // Save the drive data
-        $this->save();
+    /**
+     * Sanitize / derive fields after plist translate (health, temps, hours, wear).
+     */
+    private function normalizeIncomingDisk()
+    {
+        $allowedHealth = array('PASSED', 'FAILED!', 'UNKNOWN!');
+        if ($this->overall_health !== null && $this->overall_health !== ''
+            && ! in_array($this->overall_health, $allowedHealth, true)) {
+            $this->overall_health = 'UNKNOWN!';
+        }
+
+        // Critical warning → canonical ok token or keep non-zero as-is
+        if ($this->critical_warning !== null && $this->critical_warning !== '') {
+            $cw = strtolower(trim((string) $this->critical_warning));
+            if (in_array($cw, array('0', '0x0', '0x00', '0x0000'), true)) {
+                $this->critical_warning = '0x00';
+            }
+        } else {
+            $this->critical_warning = null;
+        }
+
+        foreach (array('temperature_celsius', 'airflow_temperature_cel') as $tempField) {
+            if ($this->$tempField === null || $this->$tempField === '') {
+                $this->$tempField = null;
+                continue;
+            }
+            if (preg_match('/-?\d+(?:\.\d+)?/', (string) $this->$tempField, $m)) {
+                $this->$tempField = (string) intval(round((float) $m[0]));
+            } else {
+                $this->$tempField = null;
+            }
+        }
+
+        // Prefer SMART temp; fall back to airflow so listing filters match widget COALESCE
+        if (($this->temperature_celsius === null || $this->temperature_celsius === '')
+            && $this->airflow_temperature_cel !== null && $this->airflow_temperature_cel !== '') {
+            $this->temperature_celsius = $this->airflow_temperature_cel;
+        }
+
+        if ($this->power_on_hours !== null && $this->power_on_hours !== '') {
+            $poh = $this->power_on_hours;
+            if (is_string($poh)) {
+                $lower = strtolower($poh);
+                if (strpos($lower, 'h') !== false) {
+                    $poh = substr($poh, 0, strpos($lower, 'h'));
+                } elseif (strpos($poh, '+') !== false) {
+                    $poh = explode('+', $poh, 2)[0];
+                }
+                $poh = preg_replace('/[^0-9]/', '', $poh);
+                $poh = ($poh === '') ? null : intval($poh);
+            } else {
+                $poh = intval($poh);
+            }
+            // Seagate glued RAW and other absurd values → unknown
+            if ($poh !== null && $poh > 100000) {
+                $poh = null;
+            }
+            $this->power_on_hours = $poh;
+        } else {
+            $this->power_on_hours = null;
+        }
+
+        // Wear_Leveling_Count / SSD_Life_Left / Media_Wearout VALUE are 0–100.
+        if ($this->wear_leveling_count !== null && $this->wear_leveling_count !== ''
+            && (intval($this->wear_leveling_count) < 0 || intval($this->wear_leveling_count) > 100)) {
+            $this->wear_leveling_count = null;
+        }
+        if ($this->ssd_life_left !== null && $this->ssd_life_left !== ''
+            && (intval($this->ssd_life_left) < 0 || intval($this->ssd_life_left) > 100)) {
+            $this->ssd_life_left = null;
+        }
+        if ($this->media_wearout_indicator !== null && $this->media_wearout_indicator !== ''
+            && (intval($this->media_wearout_indicator) < 0 || intval($this->media_wearout_indicator) > 100)) {
+            $this->media_wearout_indicator = null;
+        }
+
+        $this->wear_used = $this->computeWearUsed();
+    }
+
+    /**
+     * Single wear-used % (0–100) matching widget COALESCE order.
+     */
+    private function computeWearUsed()
+    {
+        foreach (array('percentage_used', 'perc_rated_life_used', 'percent_lifetime_used') as $field) {
+            if ($this->$field !== null && $this->$field !== '') {
+                return max(0, min(100, intval($this->$field)));
+            }
+        }
+        // Do not use wear_leveling_count here: fleet rows mix SMART VALUE (remaining)
+        // with legacy RAW erase counts in 0–100, so 100−n falsely marks healthy drives.
+        if ($this->ssd_life_left !== null && $this->ssd_life_left !== ''
+            && intval($this->ssd_life_left) >= 0 && intval($this->ssd_life_left) <= 100) {
+            return 100 - intval($this->ssd_life_left);
+        }
+        // media_wearout_indicator VALUE is life remaining when 0–100
+        if ($this->media_wearout_indicator !== null && $this->media_wearout_indicator !== ''
+            && intval($this->media_wearout_indicator) >= 0 && intval($this->media_wearout_indicator) <= 100) {
+            return 100 - intval($this->media_wearout_indicator);
+        }
+        return null;
     }
 }
