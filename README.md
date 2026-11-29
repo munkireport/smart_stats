@@ -49,6 +49,7 @@ The following information is stored in the smart_stats table:
 * error_count - int - Amount of SMART errors
 * error_poh - int - Power on hour count at last SMART error
 * timestamp - int - Timestamp of last data pull
+* wear_used - int - Derived SSD wear used percent (from percentage_used / perc_rated_life_used / percent_lifetime_used / ssd_life_left / media_wearout_indicator)
 
-All other table columns correspond with SMART attributes.  
+All other table columns correspond with SMART attributes (ATA/SATA/NVMe metrics such as `power_on_hours`, `reallocated_sector_ct`, `percentage_used`, `available_spare`, temperature fields, and related counters).
 
