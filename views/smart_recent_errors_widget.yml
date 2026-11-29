@@ -1,0 +1,26 @@
+type: button
+widget_id: smart-recent-errors-widget
+api_url: /module/smart_stats/get_recent_error_stats
+i18n_title: smart_stats.widget.recent_errors.title
+i18n_tooltip: smart_stats.widget.recent_errors.tooltip
+icon: fa-exclamation-circle
+listing_link: /show/listing/smart_stats/smart_stats
+i18n_empty_result: no_data
+buttons:
+  - label: recent
+    i18n_label: smart_stats.widget.recent_errors.recent
+    class: btn-danger
+    search_component: smart_error_recent
+  - label: older
+    i18n_label: smart_stats.widget.recent_errors.older
+    class: btn-warning
+    search_component: smart_error_older
+  - label: none
+    i18n_label: smart_stats.widget.recent_errors.none
+    class: btn-success
+    search_component: smart_error_poh_none
+  - label: unknown
+    i18n_label: smart_stats.widget.recent_errors.unknown
+    class: btn-default
+    search_component: smart_error_poh_unknown
+    hide_when_zero: true

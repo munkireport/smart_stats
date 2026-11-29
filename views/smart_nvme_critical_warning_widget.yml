@@ -1,0 +1,22 @@
+type: button
+widget_id: smart-nvme-critical-warning-widget
+api_url: /module/smart_stats/get_nvme_critical_warning_stats
+i18n_title: smart_stats.widget.nvme_critical.title
+i18n_tooltip: smart_stats.widget.nvme_critical.tooltip
+icon: fa-bolt
+listing_link: /show/listing/smart_stats/smart_stats
+i18n_empty_result: no_data
+buttons:
+  - label: warning
+    i18n_label: smart_stats.widget.nvme_critical.warning
+    class: btn-danger
+    search_component: nvme_warning
+  - label: ok
+    i18n_label: smart_stats.widget.nvme_critical.ok
+    class: btn-success
+    search_component: nvme_ok
+  - label: unknown
+    i18n_label: smart_stats.widget.nvme_critical.unknown
+    class: btn-default
+    search_component: nvme_unknown
+    hide_when_zero: true

@@ -1,0 +1,22 @@
+type: button
+widget_id: smart-errors-widget
+api_url: /module/smart_stats/get_error_stats
+i18n_title: smart_stats.widget.errors.title
+i18n_tooltip: smart_stats.widget.errors.tooltip
+icon: fa-times-circle
+listing_link: /show/listing/smart_stats/smart_stats
+i18n_empty_result: no_data
+buttons:
+  - label: errors
+    i18n_label: smart_stats.widget.errors.errors
+    class: btn-danger
+    search_component: smart_errors
+  - label: none
+    i18n_label: smart_stats.widget.errors.none
+    class: btn-success
+    search_component: smart_errors_none
+  - label: unknown
+    i18n_label: smart_stats.widget.errors.unknown
+    class: btn-default
+    search_component: smart_errors_unknown
+    hide_when_zero: true

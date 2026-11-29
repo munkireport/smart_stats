@@ -1,10 +1,11 @@
 type: button
 widget_id: smart-overall-health-test
 api_url: /module/smart_stats/get_smart_stats
-i18n_title: smart_stats.reporttitle
+i18n_title: smart_stats.widget.overall_health.title
 icon: fa-user-md
 listing_link: /show/listing/smart_stats/smart_stats
 i18n_empty_result: no_data
+i18n_tooltip: smart_stats.overall_health_tooltip
 buttons:
   - label: failed
     i18n_label: smart_stats.failed

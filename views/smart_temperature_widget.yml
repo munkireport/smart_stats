@@ -1,0 +1,26 @@
+type: button
+widget_id: smart-temperature-widget
+api_url: /module/smart_stats/get_temperature_stats
+i18n_title: smart_stats.widget.temperature.title
+i18n_tooltip: smart_stats.widget.temperature.tooltip
+icon: fa-thermometer-half
+listing_link: /show/listing/smart_stats/smart_stats
+i18n_empty_result: no_data
+buttons:
+  - label: hot
+    i18n_label: smart_stats.widget.temperature.hot
+    class: btn-danger
+    search_component: temp_hot
+  - label: warm
+    i18n_label: smart_stats.widget.temperature.warm
+    class: btn-warning
+    search_component: temp_warm
+  - label: ok
+    i18n_label: smart_stats.widget.temperature.ok
+    class: btn-success
+    search_component: temp_ok
+  - label: unknown
+    i18n_label: smart_stats.widget.temperature.unknown
+    class: btn-default
+    search_component: temp_unknown
+    hide_when_zero: true

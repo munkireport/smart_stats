@@ -1,0 +1,22 @@
+type: button
+widget_id: smart-reallocated-widget
+api_url: /module/smart_stats/get_reallocated_stats
+i18n_title: smart_stats.widget.reallocated.title
+i18n_tooltip: smart_stats.widget.reallocated.tooltip
+icon: fa-exclamation-triangle
+listing_link: /show/listing/smart_stats/smart_stats
+i18n_empty_result: no_data
+buttons:
+  - label: issues
+    i18n_label: smart_stats.widget.reallocated.issues
+    class: btn-danger
+    search_component: realloc_issues
+  - label: clean
+    i18n_label: smart_stats.widget.reallocated.clean
+    class: btn-success
+    search_component: realloc_clean
+  - label: unknown
+    i18n_label: smart_stats.widget.reallocated.unknown
+    class: btn-default
+    search_component: realloc_unknown
+    hide_when_zero: true
